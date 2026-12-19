@@ -60,20 +60,15 @@
     return new Date(`${state.checkOut}T${state.checkOutTime}`);
   }
 
-  function nights(){
+  function hours(){
     const start = bookingStart();
     const end = bookingEnd();
     if(!start || !end || end <= start) return 0;
-    return Math.max(1, Math.ceil((end - start) / 86400000));
+    return Math.max(1, Math.ceil((end - start) / 3600000));
   }
 
   function getProduct(id){
     return state.products.find(x=>x.id === id);
-  }
-
-  function getExtra(productId, extraId){
-    const product = getProduct(productId);
-    return product && Array.isArray(product.extras) ? product.extras.find(x=>x.id === extraId) : null;
   }
 
   function money(amount){
@@ -82,21 +77,17 @@
 
   function totalPrice(){
     let total = 0;
-    const stayNights = nights();
+    const bookedHours = hours();
     if(state.pets.length){
       state.pets.forEach(pet=>{
         const product = getProduct(pet.productId);
-        if(product) total += Number(product.price || 0) * stayNights;
-        pet.extras.forEach(extraId=>{
-          const extra = getExtra(pet.productId, extraId);
-          if(extra) total += Number(extra.price || 0);
-        });
+        if(product) total += Number(product.price || 0) * bookedHours;
       });
       return total;
     }
     state.selectedIds.forEach(productId=>{
       const product = getProduct(productId);
-      if(product) total += Number(product.price || 0) * stayNights * (state.quantities[productId] || 1);
+      if(product) total += Number(product.price || 0) * bookedHours * (state.quantities[productId] || 1);
     });
     return total;
   }
@@ -133,7 +124,29 @@
   }
 
   function localTimeValue(date){
-    return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+    return `${String(date.getHours()).padStart(2, '0')}:00`;
+  }
+
+  function nextBookableHour(date){
+    const next = new Date(date);
+    if(next.getMinutes() || next.getSeconds() || next.getMilliseconds()){
+      next.setHours(next.getHours() + 1, 0, 0, 0);
+    } else {
+      next.setMinutes(0, 0, 0);
+    }
+    return next;
+  }
+
+  function populateHourSelects(){
+    ['#pvb-checkin-time','#pvb-checkout-time'].forEach(selector=>{
+      const select = $(selector);
+      if(!select || select.options.length) return;
+      select.appendChild(new Option('Select hour', ''));
+      for(let hour = 0; hour < 24; hour++){
+        const value = `${String(hour).padStart(2, '0')}:00`;
+        select.appendChild(new Option(value, value));
+      }
+    });
   }
 
   function openPicker(el){
@@ -152,10 +165,30 @@
     const checkIn = $('#pvb-checkin');
     const checkOut = $('#pvb-checkout');
     const checkInTime = $('#pvb-checkin-time');
+    const checkOutTime = $('#pvb-checkout-time');
+    const minCheckInTime = state.checkIn === today ? localTimeValue(nextBookableHour(now)) : '';
 
     checkIn.min = today;
     checkOut.min = state.checkIn || today;
-    checkInTime.min = state.checkIn === today ? localTimeValue(now) : '';
+    if(checkInTime){
+      Array.from(checkInTime.options).forEach(option=>{
+        option.disabled = !!option.value && !!minCheckInTime && option.value < minCheckInTime;
+      });
+      if(checkInTime.value && checkInTime.selectedOptions[0] && checkInTime.selectedOptions[0].disabled){
+        checkInTime.value = '';
+        state.checkInTime = '';
+      }
+    }
+    if(checkOutTime){
+      Array.from(checkOutTime.options).forEach(option=>{
+        const sameDay = state.checkIn && state.checkOut && state.checkIn === state.checkOut;
+        option.disabled = !!option.value && sameDay && state.checkInTime && option.value <= state.checkInTime;
+      });
+      if(checkOutTime.value && checkOutTime.selectedOptions[0] && checkOutTime.selectedOptions[0].disabled){
+        checkOutTime.value = '';
+        state.checkOutTime = '';
+      }
+    }
   }
 
   function renderStepper(){
@@ -170,10 +203,10 @@
     $$('.pvb-step').forEach(el=>el.hidden = Number(el.dataset.step) !== state.step);
     renderStepper();
     $('#pvb-back').disabled = state.step === 0;
-    $('#pvb-next').textContent = state.step === 6 ? 'Checkout' : 'Continue';
-    const stayNights = nights();
-    $('#pvb-total').textContent = (stayNights > 0 && (state.pets.length || state.selectedIds.length))
-      ? `${stayNights} night${stayNights > 1 ? 's' : ''} / ${money(totalPrice())}`
+    $('#pvb-next').textContent = state.step === 5 ? 'Checkout' : 'Continue';
+    const bookedHours = hours();
+    $('#pvb-total').textContent = (bookedHours > 0 && (state.pets.length || state.selectedIds.length))
+      ? `${bookedHours} hour${bookedHours > 1 ? 's' : ''} / ${money(totalPrice())}`
       : '';
   }
 
@@ -206,7 +239,6 @@
     el.innerHTML = '';
     state.products.forEach(product=>{
       const active = state.selectedIds.includes(product.id);
-      const extrasCount = Array.isArray(product.extras) ? product.extras.length : 0;
       const availability = product.availability || {};
       const available = availability.available !== false;
       const availabilityLabel = state.available === true
@@ -223,11 +255,10 @@
         <div class="pvb-prod-info">
           <div class="pvb-prod-name">${escapeHtml(product.name)}</div>
           <div class="pvb-prod-desc">${escapeHtml(product.species)} / ${escapeHtml(product.description || '')}</div>
-          <div class="pvb-prod-extra">${extrasCount ? `${extrasCount} optional extra${extrasCount > 1 ? 's' : ''}` : 'No optional extras configured'}</div>
           <div class="pvb-prod-stock ${available ? '' : 'err'}">${escapeHtml(availabilityLabel)}</div>
         </div>
         <div class="pvb-prod-side">
-          <div class="pvb-prod-price">${escapeHtml(product.price_html || money(product.price))}/night</div>
+          <div class="pvb-prod-price">${escapeHtml(product.price_html || money(product.price))}/hour</div>
           <div class="pvb-prod-qty ${active ? '' : 'is-hidden'}" aria-label="Quantity">
             <button type="button" data-d="-1">-</button>
             <span>${qty}</span>
@@ -270,22 +301,17 @@
       const product = getProduct(productId);
       if(!product) return;
       const qty = state.quantities[productId] || 1;
-      const allowedExtraIds = Array.isArray(product.extras) ? product.extras.map(x=>x.id) : [];
 
       for(let i = 1; i <= qty; i++){
         const id = `${productId}-${i}`;
         const existing = state.pets.find(x=>x.id === id);
-        list.push(existing ? {
-          ...existing,
-          extras: existing.extras.filter(extraId=>allowedExtraIds.includes(extraId))
-        } : {
+        list.push(existing || {
           id,
           productId,
           species: product.species,
           label: `${product.species} ${i}`,
           name: '',
           gender: '',
-          extras: [],
           food_provider: '',
           food_packed_sealed: false,
           vaccinations: [{name:'',expiry:''}],
@@ -335,38 +361,6 @@
         renderAt(state.step);
       };
       el.appendChild(button);
-    });
-  }
-
-  function renderExtras(){
-    renderTabs('#pvb-extras-tabs');
-    const body = $('#pvb-extras-body');
-    body.innerHTML = '';
-    const pet = state.pets[state.activePet];
-    if(!pet) return;
-
-    const product = getProduct(pet.productId);
-    const extras = product && Array.isArray(product.extras) ? product.extras : [];
-    if(extras.length === 0){
-      body.innerHTML = '<div class="pvb-alert">No optional extras are configured for this animal.</div>';
-      return;
-    }
-
-    extras.forEach(extra=>{
-      const checked = pet.extras.includes(extra.id);
-      const row = document.createElement('div');
-      row.className = 'pvb-check-row' + (checked ? ' active' : '');
-      row.innerHTML = `<label><input type="checkbox" ${checked ? 'checked' : ''}><span><strong>${escapeHtml(extra.name)}</strong>${extra.details ? `<small>${escapeHtml(extra.details)}</small>` : ''}</span></label><span>+${money(extra.price)}</span>`;
-      row.querySelector('input').onchange = e=>{
-        if(e.target.checked){
-          pet.extras.push(extra.id);
-        } else {
-          pet.extras = pet.extras.filter(x=>x !== extra.id);
-        }
-        renderExtras();
-        showStep();
-      };
-      body.appendChild(row);
     });
   }
 
@@ -485,11 +479,10 @@
   function renderAt(step){
     if(step === 0 && state.products.length === 0) loadProducts();
     if(step === 1) renderNames();
-    if(step === 2) renderExtras();
-    if(step === 3) renderFood();
-    if(step === 4) renderVax();
-    if(step === 5) renderVet();
-    if(step === 6) renderCustomer();
+    if(step === 2) renderFood();
+    if(step === 3) renderVax();
+    if(step === 4) renderVet();
+    if(step === 5) renderCustomer();
     showStep();
   }
 
@@ -529,14 +522,14 @@
         return false;
       }
     }
-    if(state.step === 3){
+    if(state.step === 2){
       const bad = state.pets.find(p=>!p.food_provider || (p.food_provider === 'owner' && !p.food_packed_sealed));
       if(bad){
         toast(bad.food_provider === 'owner' ? `Confirm food is packed/sealed for ${bad.name}` : `Select food option for ${bad.name}`, true);
         return false;
       }
     }
-    if(state.step === 4){
+    if(state.step === 3){
       const noOptions = state.pets.find(p=>{
         const product = getProduct(p.productId);
         return !product || !Array.isArray(product.vaccines) || product.vaccines.length === 0;
@@ -551,13 +544,13 @@
         return false;
       }
     }
-    if(state.step === 5){
+    if(state.step === 4){
       if(!state.vet.name.trim() || !validEmail(state.vet.email) || !state.vet.phone.trim()){
         toast('Complete vet name, email, and phone', true);
         return false;
       }
     }
-    if(state.step === 6){
+    if(state.step === 5){
       if(!state.customer.name.trim() || !validEmail(state.customer.email) || !state.customer.phone.trim() || !state.customer.emergency_phone.trim() || !state.customer.address.trim()){
         toast('Complete customer name, email, phones, emergency phone, and address', true);
         return false;
@@ -575,7 +568,7 @@
       toast('Please select dates and times', true);
       return;
     }
-    if(!nights()){
+    if(!hours()){
       toast('Check-out must be after check-in', true);
       return;
     }
@@ -606,7 +599,7 @@
           renderProducts();
         }
         alert.classList.remove('err');
-        alert.textContent = `Available. Estimated stay: ${res.data.nights || nights()} night${(res.data.nights || nights()) > 1 ? 's' : ''}.`;
+        alert.textContent = `Available. Estimated duration: ${res.data.hours || hours()} hour${(res.data.hours || hours()) > 1 ? 's' : ''}.`;
       } else {
         state.available = false;
         if(res.data && res.data.products){
@@ -640,7 +633,6 @@
         species: p.species,
         name: p.name,
         gender: p.gender,
-        extras: p.extras,
         food_provider: p.food_provider,
         food_packed_sealed: p.food_packed_sealed,
         vaccinations: p.vaccinations,
@@ -666,6 +658,7 @@
   document.addEventListener('DOMContentLoaded', function(){
     if(!$('#pvb-app')) return;
 
+    populateHourSelects();
     updateDateTimeLimits();
     loadProducts();
     $('#pvb-checkin').onchange = e=>{
@@ -688,7 +681,7 @@
     };
     $('#pvb-next').onclick = ()=>{
       if(!validateStep()) return;
-      if(state.step === 6){
+      if(state.step === 5){
         submit();
         return;
       }

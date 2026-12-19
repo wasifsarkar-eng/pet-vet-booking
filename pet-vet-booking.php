@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: Pet Vet Booking
- * Description: WooCommerce-powered pet boarding and vet booking wizard with animal-first availability, product capacity, per-pet details, paid extras, food preferences, vaccination history, and checkout/order metadata. Use shortcode [pet_vet_booking].
- * Version:     2.3.2
+ * Description: WooCommerce-powered hourly pet boarding and vet booking wizard with animal-first availability, product capacity, per-pet details, food preferences, vaccination history, and checkout/order metadata. Use shortcode [pet_vet_booking].
+ * Version:     2.4.0
  * Author:      Wasif Sarkar ♥ (*_-)
  * Requires Plugins: woocommerce
  * WC requires at least: 6.0
@@ -13,7 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'PVB_VERSION', '2.3.2' );
+define( 'PVB_VERSION', '2.4.0' );
 define( 'PVB_PATH', plugin_dir_path( __FILE__ ) );
 define( 'PVB_URL', plugin_dir_url( __FILE__ ) );
 

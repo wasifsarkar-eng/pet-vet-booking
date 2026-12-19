@@ -13,10 +13,9 @@ class PVB_Plugin {
 		add_shortcode( 'pet_vet_booking', array( $this, 'shortcode' ) );
 		add_action( 'wp_enqueue_scripts', array( $this, 'assets' ) );
 		add_action( 'admin_menu', array( $this, 'admin_menu' ) );
-		add_action( 'admin_init', array( $this, 'register_settings' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'admin_assets' ) );
-		add_action( 'woocommerce_product_options_general_product_data', array( $this, 'product_extra_fields' ) );
-		add_action( 'woocommerce_admin_process_product_object', array( $this, 'save_product_extra_fields' ) );
+		add_action( 'woocommerce_product_options_general_product_data', array( $this, 'product_booking_fields' ) );
+		add_action( 'woocommerce_admin_process_product_object', array( $this, 'save_product_booking_fields' ) );
 
 		add_action( 'wp_ajax_pvb_check_availability', array( $this, 'ajax_check_availability' ) );
 		add_action( 'wp_ajax_nopriv_pvb_check_availability', array( $this, 'ajax_check_availability' ) );
@@ -24,10 +23,8 @@ class PVB_Plugin {
 		add_action( 'wp_ajax_nopriv_pvb_get_products', array( $this, 'ajax_get_products' ) );
 		add_action( 'wp_ajax_pvb_submit_booking', array( $this, 'ajax_submit_booking' ) );
 		add_action( 'wp_ajax_nopriv_pvb_submit_booking', array( $this, 'ajax_submit_booking' ) );
-		add_action( 'wp_ajax_pvb_sticker_studio_preview', array( $this, 'ajax_sticker_studio_preview' ) );
 
 		add_filter( 'woocommerce_get_item_data', array( $this, 'display_cart_item_data' ), 10, 2 );
-		add_action( 'woocommerce_cart_calculate_fees', array( $this, 'add_cart_extra_fees' ) );
 		add_action( 'woocommerce_checkout_create_order_line_item', array( $this, 'add_order_item_meta' ), 10, 4 );
 		add_action( 'woocommerce_checkout_create_order', array( $this, 'add_order_contact_meta' ), 10, 2 );
 		add_filter( 'woocommerce_checkout_get_value', array( $this, 'prefill_checkout_values' ), 10, 2 );
@@ -67,259 +64,11 @@ class PVB_Plugin {
 			'pvb-bookings',
 			array( $this, 'render_admin_bookings_page' )
 		);
-
-		add_submenu_page(
-			'woocommerce',
-			'Pet Booking Settings',
-			'Pet Booking Settings',
-			'manage_woocommerce',
-			'pvb-settings',
-			array( $this, 'render_admin_settings_page' )
-		);
 	}
 
 	public function admin_assets( $hook ) {
-		if ( ! in_array( $hook, array( 'woocommerce_page_pvb-bookings', 'woocommerce_page_pvb-settings' ), true ) ) return;
+		if ( 'woocommerce_page_pvb-bookings' !== $hook ) return;
 		wp_enqueue_style( 'pvb-admin', PVB_URL . 'assets/pvb-admin.css', array(), PVB_VERSION );
-	}
-
-	public function register_settings() {
-		register_setting(
-			'pvb_settings',
-			'pvb_sticker_studio_product_id',
-			array(
-				'type'              => 'integer',
-				'sanitize_callback' => 'absint',
-				'default'           => 0,
-			)
-		);
-
-		add_settings_section(
-			'pvb_general_settings',
-			'General Settings',
-			function () {
-				echo '<p>Configure shared settings for the Pet Vet Booking workflow.</p>';
-			},
-			'pvb-settings'
-		);
-
-		add_settings_field(
-			'pvb_sticker_studio_product_id',
-			'Sticker Studio Product ID',
-			array( $this, 'render_sticker_studio_product_id_field' ),
-			'pvb-settings',
-			'pvb_general_settings'
-		);
-	}
-
-	public function render_sticker_studio_product_id_field() {
-		$product_id = $this->get_sticker_studio_product_id();
-		$product    = $product_id ? wc_get_product( $product_id ) : false;
-		$preview    = $product ? $this->get_sticker_studio_preview_data( $product ) : null;
-		?>
-		<div class="pvb-settings-flip" data-nonce="<?php echo esc_attr( wp_create_nonce( 'pvb_nonce' ) ); ?>">
-			<div class="pvb-settings-flip-card" data-preview-card>
-				<div class="pvb-settings-face pvb-settings-face-front">
-					<div class="pvb-settings-eyebrow">Sticker Studio</div>
-					<h2>Assign the product behind the experience</h2>
-					<p class="pvb-settings-copy">Use a WooCommerce product ID so Sticker Studio always points to the correct product while keeping the admin flow quick and visual.</p>
-					<div class="pvb-settings-field-row">
-						<label for="pvb-sticker-studio-product-id" class="screen-reader-text">Sticker Studio Product ID</label>
-						<input
-							id="pvb-sticker-studio-product-id"
-							type="number"
-							min="0"
-							step="1"
-							name="pvb_sticker_studio_product_id"
-							value="<?php echo esc_attr( $product_id ); ?>"
-							class="small-text"
-							data-preview-input
-						/>
-						<button type="button" class="button button-secondary" data-preview-trigger>Live Preview</button>
-					</div>
-					<p class="description">Enter the WooCommerce product ID that should be used for Sticker Studio.</p>
-					<?php if ( $product ) : ?>
-						<p class="description">Current product: <strong><?php echo esc_html( $product->get_name() ); ?></strong></p>
-					<?php elseif ( $product_id ) : ?>
-						<p class="description">No published WooCommerce product was found for ID <?php echo esc_html( $product_id ); ?>.</p>
-					<?php endif; ?>
-					<div class="pvb-settings-prompt">
-						<strong>Enhanced direction</strong>
-						<p>Create a polished live preview for the Sticker Studio setting. When the admin clicks Live Preview, the entire settings card should rotate in a smooth 3D flip animation and reveal the selected product preview on the back, including image, title, price, and a short summary.</p>
-					</div>
-				</div>
-				<div class="pvb-settings-face pvb-settings-face-back">
-					<div class="pvb-settings-back-head">
-						<div>
-							<div class="pvb-settings-eyebrow">Live Preview</div>
-							<h2>Sticker Studio Product</h2>
-						</div>
-						<button type="button" class="button-link" data-preview-back>Back</button>
-					</div>
-					<div class="pvb-preview-shell" data-preview-shell>
-						<?php if ( $preview ) : ?>
-							<?php $this->render_sticker_studio_preview_markup( $preview ); ?>
-						<?php else : ?>
-							<div class="pvb-preview-empty" data-preview-empty>
-								<p>Enter a valid product ID, then click Live Preview to flip this section and inspect the Sticker Studio product.</p>
-							</div>
-						<?php endif; ?>
-					</div>
-				</div>
-			</div>
-		</div>
-		<?php
-	}
-
-	public function render_admin_settings_page() {
-		if ( ! current_user_can( 'manage_woocommerce' ) ) return;
-		?>
-		<div class="wrap pvb-admin pvb-admin-settings">
-			<div class="pvb-admin-hero">
-				<h1>Pet Booking Settings</h1>
-				<p>Configure the Sticker Studio product and preview the experience before saving.</p>
-			</div>
-			<form method="post" action="options.php" class="pvb-settings-form">
-				<?php
-				settings_fields( 'pvb_settings' );
-				do_settings_sections( 'pvb-settings' );
-				submit_button( 'Save Settings' );
-				?>
-			</form>
-		</div>
-		<script>
-			(function(){
-				const root = document.querySelector('.pvb-settings-flip');
-				if(!root) return;
-				const card = root.querySelector('[data-preview-card]');
-				const input = root.querySelector('[data-preview-input]');
-				const shell = root.querySelector('[data-preview-shell]');
-				const trigger = root.querySelector('[data-preview-trigger]');
-				const back = root.querySelector('[data-preview-back]');
-				const nonce = root.dataset.nonce || '';
-
-				function setLoading(){
-					shell.innerHTML = '<div class="pvb-preview-loading"><span></span><span></span><span></span></div>';
-				}
-
-				function setError(message){
-					shell.innerHTML = '<div class="pvb-preview-empty"><p>' + message + '</p></div>';
-				}
-
-				function renderPreview(data){
-					const image = data.image ? '<img src="' + data.image + '" alt="">' : '';
-					const summary = data.summary ? '<p>' + data.summary + '</p>' : '<p>No product summary available.</p>';
-					shell.innerHTML = '' +
-						'<article class="pvb-preview-card">' +
-							'<div class="pvb-preview-media">' + image + '</div>' +
-							'<div class="pvb-preview-content">' +
-								'<div class="pvb-preview-badge">WooCommerce Product #' + data.id + '</div>' +
-								'<h3>' + data.name + '</h3>' +
-								'<div class="pvb-preview-price">' + data.price_html + '</div>' +
-								summary +
-							'</div>' +
-						'</article>';
-				}
-
-				function flipToPreview(){
-					card.classList.add('is-flipped');
-				}
-
-				function flipToFront(){
-					card.classList.remove('is-flipped');
-				}
-
-				if(trigger){
-					trigger.addEventListener('click', function(){
-						const productId = parseInt(input.value || '0', 10);
-						if(!productId){
-							setError('Add a product ID first so the live preview has something real to show.');
-							flipToPreview();
-							return;
-						}
-
-						setLoading();
-						fetch(ajaxurl, {
-							method: 'POST',
-							headers: {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'},
-							body: new URLSearchParams({
-								action: 'pvb_sticker_studio_preview',
-								nonce: nonce,
-								product_id: String(productId)
-							})
-						})
-						.then(function(response){ return response.json(); })
-						.then(function(response){
-							if(!response.success || !response.data){
-								setError((response.data && response.data.message) ? response.data.message : 'Preview could not be loaded.');
-								flipToPreview();
-								return;
-							}
-							renderPreview(response.data);
-							flipToPreview();
-						})
-						.catch(function(){
-							setError('Preview could not be loaded.');
-							flipToPreview();
-						});
-					});
-				}
-
-				if(back){
-					back.addEventListener('click', flipToFront);
-				}
-			})();
-		</script>
-		<?php
-	}
-
-	public function get_sticker_studio_product_id() {
-		return absint( get_option( 'pvb_sticker_studio_product_id', 0 ) );
-	}
-
-	private function get_sticker_studio_preview_data( $product ) {
-		if ( ! $product instanceof WC_Product ) return null;
-
-		return array(
-			'id'         => $product->get_id(),
-			'name'       => esc_html( $product->get_name() ),
-			'price_html' => wp_kses_post( $product->get_price_html() ?: wc_price( (float) $product->get_price() ) ),
-			'summary'    => esc_html( wp_trim_words( wp_strip_all_tags( $product->get_short_description() ?: $product->get_description() ), 28 ) ),
-			'image'      => esc_url( wp_get_attachment_image_url( $product->get_image_id(), 'large' ) ?: wc_placeholder_img_src() ),
-		);
-	}
-
-	private function render_sticker_studio_preview_markup( $preview ) {
-		?>
-		<article class="pvb-preview-card">
-			<div class="pvb-preview-media">
-				<img src="<?php echo esc_url( $preview['image'] ?? '' ); ?>" alt="">
-			</div>
-			<div class="pvb-preview-content">
-				<div class="pvb-preview-badge">WooCommerce Product #<?php echo esc_html( $preview['id'] ?? '' ); ?></div>
-				<h3><?php echo esc_html( $preview['name'] ?? '' ); ?></h3>
-				<div class="pvb-preview-price"><?php echo wp_kses_post( $preview['price_html'] ?? '' ); ?></div>
-				<p><?php echo esc_html( $preview['summary'] ?? '' ); ?></p>
-			</div>
-		</article>
-		<?php
-	}
-
-	public function ajax_sticker_studio_preview() {
-		$this->verify_nonce();
-
-		if ( ! current_user_can( 'manage_woocommerce' ) ) {
-			wp_send_json_error( array( 'message' => 'You do not have permission to preview this product.' ), 403 );
-		}
-
-		$product_id = isset( $_POST['product_id'] ) ? absint( wp_unslash( $_POST['product_id'] ) ) : 0;
-		$product    = $product_id ? wc_get_product( $product_id ) : false;
-
-		if ( ! $product || 'publish' !== $product->get_status() ) {
-			wp_send_json_error( array( 'message' => 'No published WooCommerce product was found for that ID.' ) );
-		}
-
-		wp_send_json_success( $this->get_sticker_studio_preview_data( $product ) );
 	}
 
 	private function get_admin_bookings( $filters = array() ) {
@@ -367,8 +116,7 @@ class PVB_Plugin {
 					'check_in_time'  => $check_in_time,
 					'check_out'      => $check_out,
 					'check_out_time' => $check_out_time,
-					'nights'         => $item->get_meta( 'Nights' ),
-					'extras'         => $item->get_meta( 'Extras' ),
+					'hours'          => $item->get_meta( 'Hours' ),
 					'food'           => $item->get_meta( 'Food' ),
 					'vaccinations'   => $item->get_meta( 'Vaccinations' ),
 					'care_notes'     => $item->get_meta( 'Care Notes' ),
@@ -490,8 +238,8 @@ class PVB_Plugin {
 			echo '<div class="pvb-list-row">';
 			echo '<div><strong>' . esc_html( $booking['pet_name'] ) . '</strong><div class="pvb-muted-admin">' . esc_html( trim( $booking['species'] . ' / ' . $booking['gender'], ' /' ) ) . '</div><div class="pvb-muted-admin">' . esc_html( $booking['product'] ) . '</div></div>';
 			echo '<div>' . esc_html( $booking['customer'] ) . '<div class="pvb-muted-admin">' . esc_html( $booking['email'] ) . '</div><div class="pvb-muted-admin">' . esc_html( $booking['phone'] ) . '</div><div class="pvb-muted-admin">Emergency: ' . esc_html( $booking['emergency_phone'] ) . '</div><div class="pvb-muted-admin">Vet: ' . esc_html( trim( $booking['vet_name'] . ' / ' . $booking['vet_phone'], ' /' ) ) . '</div></div>';
-			echo '<div>' . esc_html( $this->admin_booking_time_label( $booking ) ) . '<div class="pvb-muted-admin">' . esc_html( $booking['nights'] ) . ' night(s)</div></div>';
-			echo '<div><div>' . esc_html( $booking['food'] ) . '</div><div class="pvb-muted-admin">' . esc_html( $booking['extras'] ) . '</div><div class="pvb-muted-admin">' . esc_html( $booking['care_notes'] ) . '</div></div>';
+			echo '<div>' . esc_html( $this->admin_booking_time_label( $booking ) ) . '<div class="pvb-muted-admin">' . esc_html( $booking['hours'] ) . ' hour(s)</div></div>';
+			echo '<div><div>' . esc_html( $booking['food'] ) . '</div><div class="pvb-muted-admin">' . esc_html( $booking['care_notes'] ) . '</div></div>';
 			echo '<div><span class="pvb-badge-status">' . esc_html( $booking['status'] ) . '</span><br><a href="' . esc_url( $booking['order_url'] ) . '">Order #' . esc_html( $booking['order_id'] ) . '</a></div>';
 			echo '</div>';
 		}
@@ -530,11 +278,10 @@ class PVB_Plugin {
 		echo '</div></div>';
 	}
 
-	public function product_extra_fields() {
+	public function product_booking_fields() {
 		global $product_object;
 		if ( ! $product_object instanceof WC_Product ) return;
 
-		$extras = $this->get_product_extras( $product_object->get_id() );
 		echo '<div class="options_group">';
 		woocommerce_wp_checkbox( array(
 			'id'          => '_pvb_is_animal',
@@ -554,40 +301,10 @@ class PVB_Plugin {
 				'dog' => 'Dog',
 			),
 		) );
-		echo '<p class="form-field"><label>Pet booking extras</label><span class="wrap">';
-		echo '<span class="description">Add optional extras customers can choose per pet. Each extra supports a name, price, and customer-facing details.</span>';
-		echo '</span></p>';
-		echo '<div class="form-field pvb-extra-repeater-field"><table class="widefat striped" id="pvb-extra-repeater" style="max-width:760px;margin-left:150px;">';
-		echo '<thead><tr><th style="width:24%;">Name</th><th style="width:16%;">Price</th><th>Details</th><th style="width:80px;"></th></tr></thead><tbody>';
-		if ( empty( $extras ) ) {
-			$extras = array( array( 'name' => '', 'price' => '', 'details' => '' ) );
-		}
-		foreach ( $extras as $extra ) {
-			echo '<tr>';
-			echo '<td><input type="text" name="_pvb_extra_name[]" value="' . esc_attr( $extra['name'] ?? '' ) . '" placeholder="Grooming" style="width:100%;" /></td>';
-			echo '<td><input type="number" name="_pvb_extra_price[]" value="' . esc_attr( $extra['price'] ?? '' ) . '" min="0" step="0.01" placeholder="15" style="width:100%;" /></td>';
-			echo '<td><textarea name="_pvb_extra_details[]" rows="2" placeholder="Bath, brush, nail trim..." style="width:100%;">' . esc_textarea( $extra['details'] ?? '' ) . '</textarea></td>';
-			echo '<td><button type="button" class="button pvb-remove-extra">Remove</button></td>';
-			echo '</tr>';
-		}
-		echo '</tbody></table>';
-		echo '<p style="margin-left:150px;"><button type="button" class="button" id="pvb-add-extra">Add extra</button></p></div>';
-		echo '<script>
-			jQuery(function($){
-				var table = $("#pvb-extra-repeater tbody");
-				$("#pvb-add-extra").on("click", function(){
-					table.append("<tr><td><input type=\"text\" name=\"_pvb_extra_name[]\" placeholder=\"Grooming\" style=\"width:100%;\" /></td><td><input type=\"number\" name=\"_pvb_extra_price[]\" min=\"0\" step=\"0.01\" placeholder=\"15\" style=\"width:100%;\" /></td><td><textarea name=\"_pvb_extra_details[]\" rows=\"2\" placeholder=\"Bath, brush, nail trim...\" style=\"width:100%;\"></textarea></td><td><button type=\"button\" class=\"button pvb-remove-extra\">Remove</button></td></tr>");
-				});
-				table.on("click", ".pvb-remove-extra", function(){
-					if(table.find("tr").length > 1) $(this).closest("tr").remove();
-					else $(this).closest("tr").find("input, textarea").val("");
-				});
-			});
-		</script>';
 		woocommerce_wp_text_input( array(
 			'id'                => '_pvb_capacity',
 			'label'             => 'Pet booking capacity',
-			'description'       => 'Maximum pets of this product that can be booked for overlapping dates. Leave blank for unlimited.',
+			'description'       => 'Maximum pets of this product that can be booked for overlapping date/time ranges. Leave blank for unlimited.',
 			'desc_tip'          => true,
 			'type'              => 'number',
 			'value'             => $product_object->get_meta( '_pvb_capacity' ),
@@ -599,11 +316,7 @@ class PVB_Plugin {
 		echo '</div>';
 	}
 
-	public function save_product_extra_fields( $product ) {
-		$names    = isset( $_POST['_pvb_extra_name'] ) ? (array) wp_unslash( $_POST['_pvb_extra_name'] ) : array();
-		$prices   = isset( $_POST['_pvb_extra_price'] ) ? (array) wp_unslash( $_POST['_pvb_extra_price'] ) : array();
-		$details  = isset( $_POST['_pvb_extra_details'] ) ? (array) wp_unslash( $_POST['_pvb_extra_details'] ) : array();
-		$extras   = array();
+	public function save_product_booking_fields( $product ) {
 		$capacity = isset( $_POST['_pvb_capacity'] ) ? wc_clean( wp_unslash( $_POST['_pvb_capacity'] ) ) : '';
 		$is_animal = isset( $_POST['_pvb_is_animal'] ) ? 'yes' : 'no';
 		$animal_type = isset( $_POST['_pvb_animal_type'] ) ? sanitize_key( wp_unslash( $_POST['_pvb_animal_type'] ) ) : '';
@@ -611,67 +324,17 @@ class PVB_Plugin {
 			$animal_type = '';
 		}
 
-		foreach ( $names as $index => $name ) {
-			$name = sanitize_text_field( $name );
-			if ( '' === $name ) continue;
-			$price = isset( $prices[ $index ] ) ? (float) wc_format_decimal( $prices[ $index ] ) : 0.0;
-			$extras[] = array(
-				'id'      => sanitize_title( $name ),
-				'name'    => $name,
-				'price'   => max( 0, $price ),
-				'details' => sanitize_textarea_field( $details[ $index ] ?? '' ),
-			);
-		}
-
-		$product->update_meta_data( '_pvb_extras', $extras );
 		$product->delete_meta_data( '_pvb_vaccines' );
 		$product->update_meta_data( '_pvb_capacity', '' === $capacity ? '' : max( 0, absint( $capacity ) ) );
 		$product->update_meta_data( '_pvb_is_animal', $is_animal );
 		$product->update_meta_data( '_pvb_animal_type', $animal_type );
+		if ( 'yes' === $is_animal ) {
+			$product->set_virtual( true );
+		}
 
 		if ( 'yes' === $is_animal && term_exists( 'animal', 'product_cat' ) ) {
 			wp_set_object_terms( $product->get_id(), 'animal', 'product_cat', true );
 		}
-	}
-
-	private function get_product_extras( $product_id ) {
-		$extras = array();
-		$raw    = get_post_meta( $product_id, '_pvb_extras', true );
-
-		if ( is_array( $raw ) ) {
-			foreach ( $raw as $extra ) {
-				$name = sanitize_text_field( $extra['name'] ?? '' );
-				if ( '' === $name ) continue;
-				$extras[] = array(
-					'id'      => sanitize_title( $extra['id'] ?? $name ),
-					'name'    => $name,
-					'price'   => max( 0, (float) ( $extra['price'] ?? 0 ) ),
-					'details' => sanitize_textarea_field( $extra['details'] ?? '' ),
-				);
-			}
-			return $extras;
-		}
-
-		$lines = preg_split( '/\r\n|\r|\n/', (string) $raw );
-
-		foreach ( $lines as $line ) {
-			$line = trim( $line );
-			if ( '' === $line ) continue;
-
-			$parts = array_map( 'trim', explode( '|', $line, 2 ) );
-			$name  = sanitize_text_field( $parts[0] ?? '' );
-			$price = isset( $parts[1] ) ? (float) wc_format_decimal( $parts[1] ) : 0.0;
-			if ( '' === $name ) continue;
-
-			$extras[] = array(
-				'id'      => sanitize_title( $name ),
-				'name'    => $name,
-				'price'   => max( 0, $price ),
-				'details' => '',
-			);
-		}
-
-		return $extras;
 	}
 
 	private function get_product_vaccines( $product_id ) {
@@ -713,6 +376,8 @@ class PVB_Plugin {
 	}
 
 	private function get_booking_timestamps( $check_in, $check_in_time, $check_out, $check_out_time ) {
+		$check_in_time  = $this->normalize_booking_hour_time( $check_in_time );
+		$check_out_time = $this->normalize_booking_hour_time( $check_out_time );
 		if ( ! $check_in || ! $check_out || ! $check_in_time || ! $check_out_time ) {
 			return false;
 		}
@@ -725,6 +390,14 @@ class PVB_Plugin {
 		}
 
 		return array( $start, $end );
+	}
+
+	private function normalize_booking_hour_time( $time ) {
+		$time = trim( (string) $time );
+		if ( ! preg_match( '/^([01]?\d|2[0-3]):00$/', $time, $matches ) ) {
+			return '';
+		}
+		return str_pad( (string) absint( $matches[1] ), 2, '0', STR_PAD_LEFT ) . ':00';
 	}
 
 	private function is_bookable_product( $product_id ) {
@@ -805,14 +478,8 @@ class PVB_Plugin {
 		);
 	}
 
-	private function calculate_nights( $start, $end ) {
-		return max( 1, (int) ceil( ( $end - $start ) / DAY_IN_SECONDS ) );
-	}
-
-	private function format_extra_label( $extra ) {
-		$price = ! empty( $extra['price'] ) ? ' (+' . wp_strip_all_tags( wc_price( $extra['price'] ) ) . ')' : '';
-		$details = ! empty( $extra['details'] ) ? ' - ' . $extra['details'] : '';
-		return $extra['name'] . $price . $details;
+	private function calculate_hours( $start, $end ) {
+		return max( 1, (int) ceil( ( $end - $start ) / HOUR_IN_SECONDS ) );
 	}
 
 	private function sanitize_contact_details( $data, $fields ) {
@@ -881,7 +548,7 @@ class PVB_Plugin {
 
 		wp_send_json_success( array(
 			'available' => true,
-			'nights'    => $this->calculate_nights( $timestamps[0], $timestamps[1] ),
+			'hours'     => $this->calculate_hours( $timestamps[0], $timestamps[1] ),
 			'products'  => $product_results,
 		) );
 	}
@@ -944,7 +611,6 @@ class PVB_Plugin {
 				'price_html'  => html_entity_decode( wp_strip_all_tags( $product->get_price_html() ), ENT_QUOTES, get_bloginfo( 'charset' ) ),
 				'image'       => $image,
 				'species'     => $species,
-				'extras'      => $this->get_product_extras( $product->get_id() ),
 				'vaccines'    => $this->get_product_vaccines( $product->get_id() ),
 				'animal_type' => sanitize_key( get_post_meta( $product->get_id(), '_pvb_animal_type', true ) ),
 				'availability'=> $availability,
@@ -965,9 +631,9 @@ class PVB_Plugin {
 		}
 
 		$check_in       = sanitize_text_field( $payload['check_in'] ?? '' );
-		$check_in_time  = sanitize_text_field( $payload['check_in_time'] ?? '' );
+		$check_in_time  = $this->normalize_booking_hour_time( sanitize_text_field( $payload['check_in_time'] ?? '' ) );
 		$check_out      = sanitize_text_field( $payload['check_out'] ?? '' );
-		$check_out_time = sanitize_text_field( $payload['check_out_time'] ?? '' );
+		$check_out_time = $this->normalize_booking_hour_time( sanitize_text_field( $payload['check_out_time'] ?? '' ) );
 		$pets           = isset( $payload['pets'] ) && is_array( $payload['pets'] ) ? $payload['pets'] : array();
 		$vet            = $this->sanitize_contact_details( is_array( $payload['vet'] ?? null ) ? $payload['vet'] : array(), array(
 			'name'   => 'text',
@@ -999,7 +665,7 @@ class PVB_Plugin {
 			wp_send_json_error( array( 'message' => 'Check-out must be after check-in' ) );
 		}
 
-		$nights = $this->calculate_nights( $timestamps[0], $timestamps[1] );
+		$hours = $this->calculate_hours( $timestamps[0], $timestamps[1] );
 		$requested_counts = array();
 		foreach ( $pets as $pet ) {
 			$product_id = (int) ( $pet['product_id'] ?? 0 );
@@ -1042,20 +708,6 @@ class PVB_Plugin {
 				wp_send_json_error( array( 'message' => 'Each pet needs a valid food option' ) );
 			}
 
-			$allowed_by_id = array();
-			foreach ( $this->get_product_extras( $product_id ) as $extra ) {
-				$allowed_by_id[ $extra['id'] ] = $extra;
-			}
-
-			$extras       = array();
-			$extras_total = 0.0;
-			foreach ( (array) ( $pet['extras'] ?? array() ) as $extra_id ) {
-				$extra_id = sanitize_title( $extra_id );
-				if ( ! isset( $allowed_by_id[ $extra_id ] ) ) continue;
-				$extras[]      = $allowed_by_id[ $extra_id ];
-				$extras_total += (float) $allowed_by_id[ $extra_id ]['price'];
-			}
-
 			$vaccines = array();
 			$allowed_vaccines = $this->get_product_vaccines( $product_id );
 			if ( empty( $allowed_vaccines ) ) {
@@ -1085,9 +737,7 @@ class PVB_Plugin {
 					'check_in_time' => $check_in_time,
 					'check_out'     => $check_out,
 					'check_out_time'=> $check_out_time,
-					'nights'        => $nights,
-					'extras'        => $extras,
-					'extras_total'  => $extras_total,
+					'hours'         => $hours,
 					'food'          => $food,
 					'food_sealed'   => $packed,
 					'vaccinations'  => $vaccines,
@@ -1098,7 +748,7 @@ class PVB_Plugin {
 				),
 			);
 
-			if ( WC()->cart->add_to_cart( $product_id, $nights, 0, array(), $cart_item_data ) ) {
+			if ( WC()->cart->add_to_cart( $product_id, $hours, 0, array(), $cart_item_data ) ) {
 				$added++;
 			}
 		}
@@ -1124,22 +774,6 @@ class PVB_Plugin {
 		wp_send_json_success( array( 'redirect' => wc_get_checkout_url() ) );
 	}
 
-	public function add_cart_extra_fees( $cart ) {
-		if ( is_admin() && ! defined( 'DOING_AJAX' ) ) return;
-		if ( ! $cart || $cart->is_empty() ) return;
-
-		$total = 0.0;
-		foreach ( $cart->get_cart() as $cart_item ) {
-			if ( ! empty( $cart_item['pvb_data']['extras_total'] ) ) {
-				$total += (float) $cart_item['pvb_data']['extras_total'];
-			}
-		}
-
-		if ( $total > 0 ) {
-			$cart->add_fee( 'Pet booking extras', $total, false );
-		}
-	}
-
 	public function display_cart_item_data( $item_data, $cart_item ) {
 		if ( empty( $cart_item['pvb_data'] ) ) return $item_data;
 		$d = $cart_item['pvb_data'];
@@ -1153,10 +787,8 @@ class PVB_Plugin {
 		if ( ! empty( $d['check_in'] ) && ! empty( $d['check_out'] ) ) {
 			$start = $d['check_in'] . ( ! empty( $d['check_in_time'] ) ? ' ' . $d['check_in_time'] : '' );
 			$end   = $d['check_out'] . ( ! empty( $d['check_out_time'] ) ? ' ' . $d['check_out_time'] : '' );
-			$item_data[] = array( 'key' => 'Stay', 'value' => $start . ' to ' . $end . " ({$d['nights']} nights)" );
-		}
-		if ( ! empty( $d['extras'] ) ) {
-			$item_data[] = array( 'key' => 'Extras', 'value' => implode( ', ', array_map( array( $this, 'format_extra_label' ), $d['extras'] ) ) );
+			$hours = ! empty( $d['hours'] ) ? $d['hours'] : '';
+			$item_data[] = array( 'key' => 'Stay', 'value' => $start . ' to ' . $end . " ({$hours} hours)" );
 		}
 		if ( ! empty( $d['food'] ) ) {
 			$food_label = 'owner' === $d['food']
@@ -1197,9 +829,7 @@ class PVB_Plugin {
 		if ( ! empty( $d['check_in_time'] ) ) $item->add_meta_data( 'Check-in Time', $d['check_in_time'] );
 		if ( ! empty( $d['check_out'] ) ) $item->add_meta_data( 'Check-out', $d['check_out'] );
 		if ( ! empty( $d['check_out_time'] ) ) $item->add_meta_data( 'Check-out Time', $d['check_out_time'] );
-		if ( ! empty( $d['nights'] ) ) $item->add_meta_data( 'Nights', $d['nights'] );
-		if ( ! empty( $d['extras'] ) ) $item->add_meta_data( 'Extras', implode( ', ', array_map( array( $this, 'format_extra_label' ), $d['extras'] ) ) );
-		if ( ! empty( $d['extras_total'] ) ) $item->add_meta_data( 'Extras Total', wp_strip_all_tags( wc_price( $d['extras_total'] ) ) );
+		if ( ! empty( $d['hours'] ) ) $item->add_meta_data( 'Hours', $d['hours'] );
 		if ( ! empty( $d['food'] ) ) {
 			$item->add_meta_data( 'Food', 'owner' === $d['food']
 				? 'Owner provided' . ( ! empty( $d['food_sealed'] ) ? ' (packed & sealed)' : '' )

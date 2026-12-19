@@ -9,11 +9,10 @@
 	<ol class="pvb-stepper" id="pvb-stepper">
 		<li data-step="0">Animal & Date</li>
 		<li data-step="1">Details</li>
-		<li data-step="2">Extras</li>
-		<li data-step="3">Food</li>
-		<li data-step="4">Vaccines</li>
-		<li data-step="5">Vet Details</li>
-		<li data-step="6">Customer Details</li>
+		<li data-step="2">Food</li>
+		<li data-step="3">Vaccines</li>
+		<li data-step="4">Vet Details</li>
+		<li data-step="5">Customer Details</li>
 	</ol>
 
 	<div class="pvb-card">
@@ -23,9 +22,9 @@
 			<div id="pvb-products" class="pvb-list pvb-list-first">Loading...</div>
 			<div class="pvb-grid-2">
 				<label>Check-in date<input type="date" id="pvb-checkin"></label>
-				<label>Check-in time<input type="time" id="pvb-checkin-time"></label>
+				<label>Check-in time<select id="pvb-checkin-time" class="pvb-input"></select></label>
 				<label>Check-out date<input type="date" id="pvb-checkout"></label>
-				<label>Check-out time<input type="time" id="pvb-checkout-time"></label>
+				<label>Check-out time<select id="pvb-checkout-time" class="pvb-input"></select></label>
 			</div>
 			<button type="button" class="pvb-btn" id="pvb-check">Check availability</button>
 			<div id="pvb-avail" class="pvb-alert" hidden></div>
@@ -38,27 +37,20 @@
 		</section>
 
 		<section class="pvb-step" data-step="2" hidden>
-			<h3>Add extras</h3>
-			<p class="pvb-muted">Each animal can have different extras based on the product settings</p>
-			<div id="pvb-extras-tabs" class="pvb-tabs"></div>
-			<div id="pvb-extras-body"></div>
-		</section>
-
-		<section class="pvb-step" data-step="3" hidden>
 			<h3>Food preferences</h3>
 			<p class="pvb-muted">Who provides the food for each pet?</p>
 			<div id="pvb-food-tabs" class="pvb-tabs"></div>
 			<div id="pvb-food-body"></div>
 		</section>
 
-		<section class="pvb-step" data-step="4" hidden>
+		<section class="pvb-step" data-step="3" hidden>
 			<h3>Vaccination history</h3>
 			<p class="pvb-muted">Select each vaccine your pet has taken and add its expiry date</p>
 			<div id="pvb-vax-tabs" class="pvb-tabs"></div>
 			<div id="pvb-vax-body"></div>
 		</section>
 
-		<section class="pvb-step" data-step="5" hidden>
+		<section class="pvb-step" data-step="4" hidden>
 			<h3>Vet details</h3>
 			<p class="pvb-muted">Add your veterinary contact information</p>
 			<div class="pvb-grid-2">
@@ -69,7 +61,7 @@
 			</div>
 		</section>
 
-		<section class="pvb-step" data-step="6" hidden>
+		<section class="pvb-step" data-step="5" hidden>
 			<h3>Customer details</h3>
 			<p class="pvb-muted">Add contact and emergency information</p>
 			<div class="pvb-grid-2">
